@@ -39,18 +39,27 @@ repository 子路徑。
 「載具消費明細」CSV，再透過正式 Expense Ledger 的既有預覽、去重、對帳及批次
 紀錄流程匯入。手機條碼登入含圖形驗證碼，因此每次執行仍需在開啟的 Chrome 視窗
 手動登入；登入後的查詢、下載與匯入會自動完成。
+若財政部入口暫時跳回首頁或錯誤頁，腳本會自動重試開啟查詢頁一次；若仍需登入，
+會通知使用者並等待手動完成。等待期間請保持自動化 Chrome 視窗開啟。
 
 ```bash
 deno task invoice:auto
 deno task invoice:schedule:install
+deno task invoice:schedule:status
 ```
 
 第二個指令安裝每天 09:00（台灣本機時間）的 macOS LaunchAgent。若排程時間電腦
 關機，下一次登入 macOS 時會補跑；離線超過 3 天時會拆成多個不超過 3 天且不跨月
 的區間補齊。同一天成功執行後，其餘排程觸發會自動略過。 第一次匯入若 Expense
 Ledger 的 Supabase session 不存在，也需在同一個自動化 Chrome
-視窗登入一次。瀏覽器 profile、 CSV 及排程 log 位於 ignored 的
-`test-fixtures/private/automation`，不得提交到 Git。
+視窗登入一次。瀏覽器 profile、CSV 與同步狀態位於 ignored 的
+`test-fixtures/private/automation`，不得提交到 Git。LaunchAgent 執行記錄寫入
+`~/Library/Logs/ExpenseLedger`，避免 macOS 對 Documents 的檔案存取限制影響排程診斷。
+`invoice:schedule:status` 會顯示 LaunchAgent 載入狀態、最近退出碼、log 更新時間與
+最近成功同步時間，不會啟動同步。排程 log 會記錄 LaunchAgent 是否派送工作、程式
+開始／結束時間、退出碼及錯誤摘要；若 LaunchAgent 無法啟動 shell，請查看 macOS
+Console 的 unified log。修改排程記錄方式後，需重新執行 `invoice:schedule:install`
+才會更新已安裝的 LaunchAgent。
 腳本不保存手機條碼帳密，也不會辨識或繞過圖形驗證碼。 排程執行結束後會保留自動化
 Chrome 視窗，方便查看結果；下次排程會重用該視窗。
 不需要時可自行關閉，下次排程仍會重新開啟。

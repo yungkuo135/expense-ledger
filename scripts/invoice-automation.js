@@ -18,11 +18,23 @@ const EINVOICE_SEARCH_URL =
 const LEDGER_URL = "https://yungkuo135.github.io/expense-ledger/";
 const DEBUGGING_PORT = 9322;
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
+const EINVOICE_ENTRY_ATTEMPTS = 2;
 const LOOKBACK_DAYS = 3;
 const IS_SCHEDULED_RUN = Deno.args.includes("--scheduled");
 
 function log(message) {
   console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function describeError(error) {
+  const name = error instanceof Error ? error.name : "Error";
+  const message = error instanceof Error ? error.message : String(error);
+  return `${name}: ${
+    message.replace(
+      /(https?:\/\/[^\s"'<>?]+)\?[^\s"'<>]*/g,
+      "$1?[query redacted]",
+    )
+  }`;
 }
 
 async function loadScheduleState() {
@@ -59,7 +71,15 @@ async function shouldSkipScheduledRun(now = new Date()) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
   const state = await loadScheduleState();
-  return state.lastSuccessDate === dateKey(now);
+  const alreadySucceeded = state.lastSuccessDate === dateKey(now);
+  if (alreadySucceeded) {
+    log(
+      `略過：今天已有成功紀錄（${
+        state.lastSuccessAt || state.lastSuccessDate
+      }）`,
+    );
+  }
+  return alreadySucceeded;
 }
 
 async function invoiceRangesForRun(now = new Date()) {
@@ -181,19 +201,56 @@ async function openEinvoiceSearch(page) {
 }
 
 async function waitForEinvoiceLogin(page) {
-  await navigate(page, EINVOICE_SEARCH_URL);
-  try {
-    await page.locator("#dp-input-searchInvoiceDate").waitFor({
-      timeout: 5_000,
-    });
-    return;
-  } catch (_) { /* 受保護網址尚在轉址或 session 已失效 */ }
+  for (let attempt = 1; attempt <= EINVOICE_ENTRY_ATTEMPTS; attempt++) {
+    if (page.isClosed()) {
+      throw new Error("自動化 Chrome 在開啟財政部查詢頁前已關閉");
+    }
+    await navigate(page, EINVOICE_SEARCH_URL);
+    try {
+      await page.locator("#dp-input-searchInvoiceDate").waitFor({
+        timeout: 5_000,
+      });
+      if (attempt > 1) log("重新開啟財政部查詢頁成功");
+      return;
+    } catch (_) { /* 受保護網址尚在轉址或 session 已失效 */ }
+    if (page.isClosed()) {
+      throw new Error("自動化 Chrome 在財政部查詢頁載入時已關閉");
+    }
+
+    const path = (() => {
+      try {
+        return new URL(page.url()).pathname;
+      } catch (_) {
+        return "unknown";
+      }
+    })();
+    const bouncedToErrorOrHome = path === "/" ||
+      path.startsWith("/accounts/error");
+    if (bouncedToErrorOrHome && attempt < EINVOICE_ENTRY_ATTEMPTS) {
+      log(`財政部入口轉址至 ${path}；3 秒後重試查詢頁`);
+      await page.waitForTimeout(3_000);
+      continue;
+    }
+    log(`財政部查詢頁尚未就緒；目前路徑=${path}`);
+    break;
+  }
+
   log("等待手動登入財政部電子發票平台…");
-  await notify("Expense Ledger 發票同步", "請在 Chrome 完成財政部手機條碼登入");
-  await page.waitForURL(
-    (url) => url.pathname.startsWith("/portal/btc/mobile/"),
-    { timeout: LOGIN_TIMEOUT_MS },
+  await notify(
+    "Expense Ledger 發票同步",
+    "請在 Chrome 完成財政部手機條碼登入，完成前請勿關閉視窗",
   );
+  try {
+    await page.waitForURL(
+      (url) => url.pathname.startsWith("/portal/btc/mobile/"),
+      { timeout: LOGIN_TIMEOUT_MS },
+    );
+  } catch (error) {
+    if (page.isClosed()) {
+      throw new Error("等候財政部登入時自動化 Chrome 已關閉");
+    }
+    throw error;
+  }
   await page.waitForTimeout(2_000);
   await openEinvoiceSearch(page);
 }
@@ -334,12 +391,18 @@ async function importIntoLedger(page, paths) {
 }
 
 async function main() {
+  log(
+    `開始執行；mode=${
+      IS_SCHEDULED_RUN ? "scheduled" : "manual"
+    }; deno=${Deno.version.deno}; pid=${Deno.pid}`,
+  );
   await Deno.mkdir(DOWNLOADS_PATH, { recursive: true });
   if (await shouldSkipScheduledRun()) {
     log("今天已成功同步，略過重複的排程觸發");
     return;
   }
   const ranges = await invoiceRangesForRun();
+  log(`本次查詢區間數：${ranges.length}`);
   const session = await connectToChrome(EINVOICE_SEARCH_URL);
   let failed = false;
   try {
@@ -358,7 +421,7 @@ async function main() {
     await notify("Expense Ledger 發票同步", message);
   } catch (error) {
     failed = true;
-    console.error(error);
+    log(`執行失敗：${describeError(error)}`);
     const message = error instanceof Error ? error.message : String(error);
     await notify("Expense Ledger 發票同步失敗", message);
     throw error;
@@ -366,6 +429,7 @@ async function main() {
     if (IS_SCHEDULED_RUN) {
       // browser.close() 會連同 CDP 連線的 Chrome 一起關閉。排程模式直接結束
       // Deno 以釋放連線，讓由 Launch Services 啟動的 Chrome 保持開啟。
+      log(`執行結束；exit=${failed ? 1 : 0}`);
       Deno.exit(failed ? 1 : 0);
     } else {
       await session.browser.close();

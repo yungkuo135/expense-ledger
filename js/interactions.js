@@ -15,6 +15,9 @@ function attachLedgerHandlers(rootEl) {
       input.focus();
       let cancelled = false;
       input.addEventListener("keydown", (ev2) => {
+        // Enter confirms a candidate in Chinese/Japanese/Korean IMEs. Do not
+        // blur (and therefore re-render) until the composition has finished.
+        if (ev2.isComposing || ev2.keyCode === 229) return;
         if (ev2.key === "Enter") input.blur();
         else if (ev2.key === "Escape") {
           cancelled = true;
@@ -273,6 +276,7 @@ function attachLedgerHandlers(rootEl) {
       input.select();
       let cancelled = false;
       input.addEventListener("keydown", (ev2) => {
+        if (ev2.isComposing || ev2.keyCode === 229) return;
         if (ev2.key === "Enter") input.blur();
         else if (ev2.key === "Escape") {
           cancelled = true;
@@ -329,6 +333,7 @@ function attachLedgerHandlers(rootEl) {
       input.focus();
       let cancelled = false;
       input.addEventListener("keydown", (ev2) => {
+        if (ev2.isComposing || ev2.keyCode === 229) return;
         if (ev2.key === "Enter") input.blur();
         else if (ev2.key === "Escape") {
           cancelled = true;

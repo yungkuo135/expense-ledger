@@ -360,6 +360,17 @@ try {
         "台新"
     );
     await page.locator("#transactionAside .note").click();
+    await page.locator(".note-edit-input").evaluate((input) => {
+      input.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter",
+        isComposing: true,
+        bubbles: true,
+      }));
+    });
+    check(
+      await page.locator(".note-edit-input").count() === 1,
+      "IME candidate confirmation keeps note editing open",
+    );
     await page.locator(".note-edit-input").fill("測試備註");
     await page.locator(".note-edit-input").press("Enter");
     await page.waitForFunction(() =>
