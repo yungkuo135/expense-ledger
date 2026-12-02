@@ -1,4 +1,4 @@
-const CACHE_NAME = "expense-ledger-shell-v6";
+const CACHE_NAME = "expense-ledger-shell-v15";
 const APP_SHELL = [
   "./",
   "index.html",

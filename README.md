@@ -25,6 +25,13 @@ deno task dev
 
 一般模式使用 Supabase 雲端帳本；未登入時不會載入或顯示帳務資料。
 
+## 外食與常用記帳
+
+- 記一筆現金時，選「餐飲」即可勾選「外食」。已記錄或匯入的餐飲可在交易詳情逐筆標記。
+- 每月統計的「其中外食」沿用分帳後的支出，點擊可查看該月明細。舊記錄可手動補標。
+- 點「常用記帳」旁的「管理」，可將表單目前的分類、外食與備註存成捷徑，也可以勾選帶入金額。
+  套用後日期預設為今天，確認內容後再按「記一筆現金」。
+
 ## 安裝到手機
 
 正式部署使用 HTTPS 後，可透過手機瀏覽器的「加入主畫面」安裝為 PWA。PWA 會快取
@@ -130,6 +137,9 @@ docs/             專案狀態、技術決策與後續待辦
 6. 既有 Supabase 環境升級信用卡帳單清單功能時，需執行一次
    `supabase/migrations/202609230001_allow_credit_card_import_plan.sql`，讓
    `ledger_storage` 接受新的清單 storage key；全新環境則依序執行所有 migration。
+7. 既有 Supabase 環境升級常用範本時，需執行
+   `supabase/migrations/202612020001_allow_cash_entry_templates.sql`，讓
+   `ledger_storage` 接受常用範本的 storage key。
 
 資料表已啟用 Row Level Security；登入者只能讀寫 `user_id` 等於自己 Auth ID
 的資料。JSON 還原會依紀錄 ID 合併，不會清空既有帳本。

@@ -2,7 +2,10 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    >
     <meta name="theme-color" content="#1f2933">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -123,36 +126,92 @@
               <strong>記一筆現金</strong><button
                 type="button"
                 id="closeCashEntryBtn"
+                class="sheet-close"
                 aria-label="關閉現金記帳"
               >
-                ✕
+                關閉
               </button>
             </div>
-            <div class="amount-row">
-              <span>$</span><input
-                id="amountInput"
-                type="number"
-                inputmode="decimal"
-                placeholder="0"
-                min="0"
-              >
+            <section
+              class="cash-templates"
+              aria-labelledby="cashTemplatesTitle"
+            >
+              <div class="cash-section-heading">
+                <h2 id="cashTemplatesTitle">常用記帳</h2>
+                <button
+                  type="button"
+                  id="cashTemplateManage"
+                  aria-expanded="false"
+                  aria-controls="cashTemplateTools"
+                >
+                  管理
+                </button>
+              </div>
+              <div id="cashTemplateShortcuts" class="cash-template-shortcuts">
+              </div>
+              <div id="cashTemplateTools" class="cash-template-tools" hidden>
+                <form id="cashTemplateForm">
+                  <label for="cashTemplateName">範本名稱</label>
+                  <input
+                    id="cashTemplateName"
+                    type="text"
+                    maxlength="30"
+                    placeholder="例如：公司午餐"
+                    required
+                  >
+                  <label class="cash-template-amount"><input
+                      id="cashTemplateAmount"
+                      type="checkbox"
+                    > 包含目前金額</label>
+                  <button class="chip" type="submit">儲存目前內容</button>
+                </form>
+                <ul id="cashTemplateList" class="cash-template-list" hidden>
+                </ul>
+              </div>
+            </section>
+            <div class="cash-entry-fields">
+              <div class="cash-payment">
+                <div>
+                  <label class="cash-field-label" for="amountInput">金額</label>
+                  <div class="amount-row">
+                    <span aria-hidden="true">$</span><input
+                      id="amountInput"
+                      type="number"
+                      inputmode="decimal"
+                      placeholder="0"
+                      min="0"
+                      step="any"
+                    >
+                  </div>
+                </div>
+                <div class="cash-date">
+                  <label class="cash-field-label" for="dateInput">日期</label>
+                  <input type="date" id="dateInput">
+                </div>
+              </div>
+              <fieldset class="cash-categories">
+                <legend class="cash-field-label">分類</legend>
+                <div class="chip-row" id="chipRow"></div>
+                <label id="cashDiningOption" class="cash-dining-option">
+                  <span>外食</span><input id="cashDiningOut" type="checkbox">
+                </label>
+              </fieldset>
+              <div class="note-row">
+                <label class="cash-field-label" for="noteInput">備註 <span
+                  >選填</span></label>
+                <input
+                  id="noteInput"
+                  type="text"
+                  placeholder="例如：公司午餐"
+                  maxlength="40"
+                >
+              </div>
             </div>
-            <div class="date-row">
-              <label for="dateInput">日期</label><input
-                type="date"
-                id="dateInput"
-              >
+            <div class="cash-save-bar">
+              <button class="save-btn" id="saveBtn" type="button">
+                記一筆現金
+              </button>
             </div>
-            <div class="chip-row" id="chipRow"></div>
-            <div class="note-row">
-              <input
-                id="noteInput"
-                type="text"
-                placeholder="備註（選填，例如：早餐、飲料）"
-                maxlength="40"
-              >
-            </div>
-            <button class="save-btn" id="saveBtn">記一筆現金</button>
           </div>
 
           <div class="home-tool-row">
@@ -179,6 +238,7 @@
                   </select>
                   <select id="categoryFilter" aria-label="分類">
                     <option value="all">全部分類</option>
+                    <option value="dining-out">餐飲・外食</option>
                   </select>
                   <select id="reviewFilter" aria-label="處理狀態">
                     <option value="all">全部狀態</option>
@@ -407,9 +467,10 @@
           <button
             type="button"
             id="cancelImportPreviewBtn"
-            aria-label="取消匯入"
+            class="sheet-close"
+            aria-label="關閉匯入預覽"
           >
-            ✕
+            關閉
           </button>
         </div>
         <div class="preview-loading" id="importPreviewLoading">

@@ -1,5 +1,11 @@
 let selectedCategory = CATEGORIES[0];
 let entries = [];
+let cashTemplates = [];
+const cashDiningOut = document.getElementById("cashDiningOut");
+
+function isDiningOut(entry) {
+  return entry.category === "餐飲" && entry.diningOut === true;
+}
 // guards every entry point that mutates `entries` against a real race: the
 // buttons that call addEntry/importInvoiceCSV/importCreditCardCSV/
 // importBackup/clearAll are all clickable immediately on page load, but
@@ -51,14 +57,20 @@ const statsPrevBtn = document.getElementById("statsPrevBtn");
 const statsNextBtn = document.getElementById("statsNextBtn");
 
 function renderChips() {
+  document.getElementById("cashDiningOption").hidden =
+    selectedCategory !== "餐飲";
+  if (selectedCategory !== "餐飲") cashDiningOut.checked = false;
   chipRow.innerHTML = "";
   CATEGORIES.forEach((cat) => {
     const btn = document.createElement("button");
     btn.className = "chip" + (cat === selectedCategory ? " active" : "");
+    btn.type = "button";
     btn.textContent = cat;
+    btn.setAttribute("aria-pressed", String(cat === selectedCategory));
     btn.onclick = () => {
       selectedCategory = cat;
       renderChips();
+      chipRow.querySelector(".active")?.focus();
     };
     chipRow.appendChild(btn);
   });

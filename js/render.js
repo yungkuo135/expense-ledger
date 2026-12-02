@@ -73,6 +73,15 @@ function renderItemRow(e, opts) {
       }">確認</button>`
       : ""
   }
+    ${
+    e.category === "餐飲"
+      ? `<button type="button" class="dining-out-toggle"
+      data-id="${escapeAttribute(e.id)}" aria-label="標記外食" aria-pressed="${
+        isDiningOut(e)
+      }"
+      >${isDiningOut(e) ? "✓ 外食" : "外食"}</button>`
+      : ""
+  }
     <button class="del" data-id="${escapeAttribute(e.id)}">✕</button>
   `;
 
@@ -688,7 +697,17 @@ function computeMonthStats(mk) {
     const v = e.vendor ? canonicalVendorDisplay(raw) : raw;
     byVendor[v] = (byVendor[v] || 0) + e.amount;
   });
-  return { total, byCategory, byVendor, count: monthEntries.length };
+  const diningOutTotal = monthEntries.filter(isDiningOut).reduce(
+    (sum, entry) => sum + entry.amount,
+    0,
+  );
+  return {
+    total,
+    byCategory,
+    byVendor,
+    diningOutTotal,
+    count: monthEntries.length,
+  };
 }
 
 function renderStats() {
@@ -756,8 +775,29 @@ function renderStats() {
         fmt(amt)
       } <span class="cat-bar-pct">${pct}%</span></span></div>
           <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${widthPct}%"></div></div>
+          ${
+        cat === "餐飲"
+          ? `<button type="button" id="statsDiningOutDetails">
+              <span>其中外食</span>
+              <strong>${fmt(stats.diningOutTotal)}</strong>
+              <span class="stats-dining-link">明細 <span aria-hidden="true">→</span></span>
+            </button>`
+          : ""
+      }
         </div>`;
     }).join("");
+    const diningOutDetails = document.getElementById("statsDiningOutDetails");
+    if (diningOutDetails) {
+      diningOutDetails.onclick = () => {
+        clearLedgerFilter("all", false);
+        ledgerFilters.category = "dining-out";
+        ledgerFilters.month = statsMonthKey;
+        document.getElementById("categoryFilter").value = "dining-out";
+        document.getElementById("monthFilter").value = statsMonthKey;
+        setActiveView("home");
+        render();
+      };
+    }
   }
 
   const vendorEntries = Object.entries(stats.byVendor).sort((a, b) =>

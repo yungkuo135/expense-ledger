@@ -15,11 +15,31 @@ const STORAGE_KEYS = Object.freeze({
   entriesPrefix: "expense-entries-",
   legacyEntries: "expense-entries",
   ledgerMeta: "ledger-meta",
+  cashTemplates: "cash-entry-templates-v1",
   vendorAliases: "vendor-aliases",
   importBatches: "import-batches-v1",
   creditCardImportPlan: "credit-card-import-plan-v1",
   legacyMigration: "ledger-migration-entries-v1",
 });
+
+function validateCashTemplates(templates) {
+  if (!Array.isArray(templates)) throw new Error("常用範本資料無效");
+  const ids = new Set();
+  for (const template of templates) {
+    if (
+      !template || typeof template.id !== "string" || !template.id ||
+      ids.has(template.id) ||
+      typeof template.name !== "string" || !template.name.trim() ||
+      template.name.length > 30 || !CATEGORIES.includes(template.category) ||
+      typeof template.note !== "string" || template.note.length > 40 ||
+      typeof template.diningOut !== "boolean" ||
+      (template.amount !== null &&
+        (!Number.isFinite(template.amount) || template.amount <= 0))
+    ) throw new Error("常用範本資料無效");
+    ids.add(template.id);
+  }
+  return templates;
+}
 
 class HttpFileStorageAdapter {
   constructor(endpoint) {
@@ -183,6 +203,18 @@ class LedgerRepository {
       );
     }
     return createdAt;
+  }
+
+  async loadCashTemplates() {
+    const result = await this.storage.get(STORAGE_KEYS.cashTemplates);
+    return result ? validateCashTemplates(JSON.parse(result.value)) : [];
+  }
+
+  saveCashTemplates(templates) {
+    return this.storage.set(
+      STORAGE_KEYS.cashTemplates,
+      JSON.stringify(validateCashTemplates(templates)),
+    );
   }
 
   async loadVendorAliases() {

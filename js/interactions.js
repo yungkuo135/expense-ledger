@@ -1,3 +1,103 @@
+const pendingDiningOutIds = new Set();
+const diningOutControlItems = new WeakMap();
+let diningOutWrites = Promise.resolve();
+
+function updateDiningOutControl(button, items) {
+  const markedCount = items.filter(isDiningOut).length;
+  const marked = markedCount > 0 && markedCount === items.length;
+  const partial = markedCount > 0 && !marked;
+  button.setAttribute(
+    "aria-disabled",
+    String(
+      items.some((item) => pendingDiningOutIds.has(item.id)),
+    ),
+  );
+  button.setAttribute("aria-pressed", partial ? "mixed" : String(marked));
+  const badge = button.querySelector("span");
+  if (badge) {
+    badge.textContent = marked ? "✓ 外食" : partial ? "部分外食" : "＋ 外食";
+  } else button.textContent = marked ? "✓ 外食" : "外食";
+}
+
+function bindDiningOutToggle(button, items) {
+  const { id, invoiceNo } = button.dataset;
+  items ??= entries.filter((entry) => entry.id === id);
+  diningOutControlItems.set(button, items);
+  updateDiningOutControl(button, items);
+  button.onclick = (event) => {
+    event.stopPropagation();
+    const targets = invoiceNo
+      ? entries.filter((entry) =>
+        entry.source === "invoice" && entry.invoiceNo === invoiceNo
+      )
+      : entries.filter((entry) => entry.id === id);
+    if (
+      !targets.length ||
+      targets.some((entry) =>
+        entry.category !== "餐飲" || pendingDiningOutIds.has(entry.id)
+      )
+    ) return;
+
+    const targetIds = new Set(targets.map((entry) => entry.id));
+    const relatedControls = () =>
+      [...document.querySelectorAll(".dining-out-toggle")]
+        .filter((control) =>
+          diningOutControlItems.get(control)?.some((item) =>
+            targetIds.has(item.id)
+          )
+        );
+    targetIds.forEach((targetId) => pendingDiningOutIds.add(targetId));
+    relatedControls().forEach((control) =>
+      updateDiningOutControl(control, diningOutControlItems.get(control))
+    );
+
+    diningOutWrites = diningOutWrites.then(async () => {
+      const current = entries.filter((entry) => targetIds.has(entry.id));
+      if (
+        current.length === targets.length &&
+        current.every((entry) => entry.category === "餐飲")
+      ) {
+        const previous = current.map((entry) => entry.diningOut);
+        const marked = !current.every(isDiningOut);
+        current.forEach((entry) => entry.diningOut = marked);
+        try {
+          await saveEntries(
+            new Set(current.map((entry) => monthKeyOf(entry.date))),
+          );
+        } catch {
+          current.forEach((entry, index) => {
+            if (previous[index] === undefined) delete entry.diningOut;
+            else entry.diningOut = previous[index];
+          });
+        }
+      }
+      targetIds.forEach((targetId) => pendingDiningOutIds.delete(targetId));
+      const quick = button.classList.contains("transaction-dining-toggle");
+      if (quick && ledgerFilters.category !== "dining-out") {
+        relatedControls().forEach((control) =>
+          updateDiningOutControl(control, diningOutControlItems.get(control))
+        );
+        renderStats();
+        return;
+      }
+      const restoreFocus = document.activeElement === button;
+      render();
+      if (restoreFocus) {
+        const selector = quick
+          ? ".transaction-dining-toggle"
+          : ".dining-out-toggle:not(.transaction-dining-toggle)";
+        [...document.querySelectorAll(selector)]
+          .find((control) =>
+            invoiceNo
+              ? control.dataset.invoiceNo === invoiceNo
+              : control.dataset.id === id
+          )
+          ?.focus({ preventScroll: true });
+      }
+    });
+  };
+}
+
 function attachLedgerHandlers(rootEl) {
   const handlerRoot = rootEl || ledgerEl;
   handlerRoot.querySelectorAll(".bank-tag[data-id]").forEach((tag) => {
@@ -105,6 +205,9 @@ function attachLedgerHandlers(rootEl) {
       });
     };
   });
+  handlerRoot.querySelectorAll(".dining-out-toggle").forEach(
+    (button) => bindDiningOutToggle(button),
+  );
   handlerRoot.querySelectorAll(".cat-tag").forEach((tag) => {
     tag.onclick = (ev) => {
       ev.stopPropagation();
@@ -135,6 +238,7 @@ function attachLedgerHandlers(rootEl) {
       select.addEventListener("change", async () => {
         committed = true;
         e.category = select.value;
+        if (e.category !== "餐飲") delete e.diningOut;
         e.categoryManual = true;
         e.categoryReviewed = true;
         await saveEntries([monthKeyOf(e.date)]);
@@ -369,8 +473,8 @@ async function addEntry() {
     showToast("資料載入中,請稍等一下再試");
     return;
   }
-  const amount = parseFloat(amountInput.value);
-  if (!amount || amount <= 0) {
+  const amount = amountInput.valueAsNumber;
+  if (!Number.isFinite(amount) || amount <= 0) {
     showToast("請輸入金額");
     amountInput.focus();
     return;
@@ -392,6 +496,9 @@ async function addEntry() {
     amount,
     originalAmount: amount,
     category: selectedCategory,
+    ...(selectedCategory === "餐飲" && cashDiningOut.checked
+      ? { diningOut: true }
+      : {}),
     note: noteInput.value.trim(),
     originalNote: noteInput.value.trim(),
     originalVendor: "",
@@ -410,6 +517,7 @@ async function addEntry() {
     await saveEntries([monthKeyOf(toKey(entryDate))]);
     amountInput.value = "";
     noteInput.value = "";
+    cashDiningOut.checked = false;
     if (expandedMonths) expandedMonths.add(monthKeyOf(newEntry.date));
     closeCashEntry();
     render();
@@ -417,7 +525,6 @@ async function addEntry() {
       "已記錄 " + fmt(amount) +
         (pickedKey === todayKey ? "" : `(${dateLabel(pickedKey)})`),
     );
-    amountInput.focus();
   } catch (error) {
     entries = entries.filter((entry) => entry.id !== newEntry.id);
     render();
@@ -426,3 +533,143 @@ async function addEntry() {
     saveBtn.textContent = "記一筆現金";
   }
 }
+
+let cashTemplateWrite = Promise.resolve();
+
+function updateCashTemplates(change) {
+  const write = cashTemplateWrite.then(async () => {
+    try {
+      const current = await ledgerRepository.loadCashTemplates();
+      const next = change(current);
+      if (next !== current) await ledgerRepository.saveCashTemplates(next);
+      cashTemplates = next;
+      renderCashTemplates();
+      return true;
+    } catch (error) {
+      console.error("常用範本儲存失敗", error);
+      showToast("常用範本儲存失敗，請再試一次");
+      return false;
+    }
+  });
+  cashTemplateWrite = write;
+  return write;
+}
+
+const cashTemplateManage = document.getElementById("cashTemplateManage");
+const cashTemplateTools = document.getElementById("cashTemplateTools");
+
+function setCashTemplateTools(open) {
+  cashTemplateTools.hidden = !open;
+  cashTemplateManage.textContent = open ? "完成" : "管理";
+  cashTemplateManage.setAttribute("aria-expanded", String(open));
+}
+
+cashTemplateManage.onclick = () =>
+  setCashTemplateTools(cashTemplateTools.hidden);
+
+function renderCashTemplates() {
+  const shortcuts = document.getElementById("cashTemplateShortcuts");
+  const list = document.getElementById("cashTemplateList");
+  shortcuts.replaceChildren();
+  list.replaceChildren();
+  list.hidden = cashTemplates.length === 0;
+  if (cashTemplates.length === 0) {
+    const create = document.createElement("button");
+    create.type = "button";
+    create.className = "cash-template-create";
+    create.textContent = "＋ 新增常用範本";
+    create.onclick = () => {
+      setCashTemplateTools(true);
+      document.getElementById("cashTemplateName").focus();
+    };
+    shortcuts.appendChild(create);
+  }
+  for (const template of cashTemplates) {
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "cash-template-card";
+    const name = document.createElement("strong");
+    name.textContent = template.name;
+    const metadata = document.createElement("small");
+    metadata.textContent = [
+      isDiningOut(template) ? "餐飲・外食" : template.category,
+      template.amount === null ? "" : fmt(template.amount),
+    ].filter(Boolean).join(" · ");
+    apply.append(name, metadata);
+    apply.onclick = () => {
+      selectedCategory = template.category;
+      cashDiningOut.checked = isDiningOut(template);
+      amountInput.value = template.amount ?? "";
+      dateInput.value = toKey(new Date());
+      noteInput.value = template.note;
+      renderChips();
+      setCashTemplateTools(false);
+      if (template.amount === null) amountInput.focus();
+      else showToast(`已套用「${template.name}」`);
+    };
+    shortcuts.appendChild(apply);
+
+    const row = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = template.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "移除";
+    remove.setAttribute("aria-label", `移除 ${template.name}`);
+    remove.onclick = async () => {
+      remove.disabled = true;
+      const saved = await updateCashTemplates((current) =>
+        current.filter((item) => item.id !== template.id)
+      );
+      if (saved) {
+        cashTemplateManage.focus();
+        showToast("已移除常用範本");
+      } else remove.disabled = false;
+    };
+    row.append(label, remove);
+    list.appendChild(row);
+  }
+}
+
+const cashTemplateForm = document.getElementById("cashTemplateForm");
+cashTemplateForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = cashTemplateForm.querySelector('button[type="submit"]');
+  if (!dataLoaded || submit.disabled) return;
+  const nameInput = document.getElementById("cashTemplateName");
+  const name = nameInput.value.trim();
+  if (!name) {
+    showToast("請輸入範本名稱");
+    nameInput.focus();
+    return;
+  }
+  const includeAmount = document.getElementById("cashTemplateAmount").checked;
+  const amount = includeAmount ? amountInput.valueAsNumber : null;
+  if (includeAmount && (!Number.isFinite(amount) || amount <= 0)) {
+    showToast("請輸入有效的預設金額");
+    amountInput.focus();
+    return;
+  }
+  const template = {
+    id: crypto.randomUUID(),
+    name,
+    category: selectedCategory,
+    note: noteInput.value.trim(),
+    diningOut: selectedCategory === "餐飲" && cashDiningOut.checked,
+    amount,
+  };
+  submit.disabled = true;
+  try {
+    const saved = await updateCashTemplates((current) => [
+      ...current,
+      template,
+    ]);
+    if (!saved) return;
+    cashTemplateForm.reset();
+    setCashTemplateTools(false);
+    cashTemplateManage.focus();
+    showToast("已儲存常用範本");
+  } finally {
+    submit.disabled = false;
+  }
+});

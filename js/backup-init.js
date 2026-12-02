@@ -48,6 +48,7 @@ function validateBackupData(data) {
     "categoryReviewed",
     "categoryLearned",
     "edited",
+    "diningOut",
   ];
   data.entries.forEach((entry, index) => {
     const label = `第 ${index + 1} 筆記錄`;
@@ -98,6 +99,10 @@ function validateBackupData(data) {
       throw new Error(`${label}的排除配對資料無效`);
     }
   });
+
+  if (data.cashTemplates !== undefined) {
+    validateCashTemplates(data.cashTemplates);
+  }
 
   if (data.vendorAliases !== undefined) {
     if (
@@ -250,7 +255,10 @@ function exportVendorAliases() {
 // Meant as a downloadable file the user can hold onto themselves, and as
 // the source for importBackup() below to restore from.
 function exportBackup() {
-  if (entries.length === 0 && vendorAliases.length === 0) {
+  if (
+    entries.length === 0 && vendorAliases.length === 0 &&
+    cashTemplates.length === 0
+  ) {
     showToast("沒有資料可備份");
     return;
   }
@@ -262,6 +270,7 @@ function exportBackup() {
     vendorAliases,
     importBatches,
     creditCardImportPlan,
+    cashTemplates,
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: "application/json",
@@ -364,13 +373,31 @@ async function importBackup(file) {
   await saveEntries();
   render();
 
-  if (added === 0 && aliasAdded === 0) {
+  let templatesAdded = 0;
+  if (data.cashTemplates?.length) {
+    const saved = await updateCashTemplates((current) => {
+      const known = new Set(current.map((template) => template.id));
+      const additions = data.cashTemplates.filter((template) =>
+        !known.has(template.id)
+      );
+      templatesAdded = additions.length;
+      return additions.length ? [...current, ...additions] : current;
+    });
+    if (!saved) {
+      showToast("帳務資料已還原，常用範本未還原，請重試");
+      return;
+    }
+  }
+
+  const additions = [
+    added ? `${added} 筆紀錄` : "",
+    aliasAdded ? `${aliasAdded} 組店家對應` : "",
+    templatesAdded ? `${templatesAdded} 個常用範本` : "",
+  ].filter(Boolean);
+  if (!additions.length) {
     showToast("備份裡的資料都已經在目前的帳本裡了,沒有新增");
   } else {
-    showToast(
-      `已還原備份:新增 ${added} 筆紀錄` +
-        (aliasAdded ? `、${aliasAdded} 組店家對應` : ""),
-    );
+    showToast(`已還原備份，新增 ${additions.join("、")}`);
   }
 }
 
@@ -458,6 +485,8 @@ document.getElementById("clearBtn").addEventListener("click", clearAll);
     await loadVendorAliases();
     await loadImportBatches();
     await loadCreditCardImportPlan();
+    cashTemplates = await ledgerRepository.loadCashTemplates();
+    renderCashTemplates();
   } catch (error) {
     document.body.classList.remove("data-loading");
     modeBanner.style.display = "block";

@@ -146,15 +146,17 @@ function setActiveView(view) {
 function openCashEntry() {
   document.getElementById("cashDrawer").hidden = false;
   document.body.classList.add("cash-drawer-open");
+  document.querySelector(".app").inert = true;
   const panel = document.getElementById("cashEntryPanel");
   panel.hidden = false;
-  setTimeout(() => amountInput.focus(), 0);
+  document.getElementById("closeCashEntryBtn").focus({ preventScroll: true });
 }
 
 function closeCashEntry() {
   document.getElementById("cashEntryPanel").hidden = true;
   document.getElementById("cashDrawer").hidden = true;
   document.body.classList.remove("cash-drawer-open");
+  document.querySelector(".app").inert = false;
   document.getElementById("addActionBtn").focus();
 }
 
@@ -202,7 +204,9 @@ function getFilteredLedgerEntries() {
     ) return false;
     if (
       ledgerFilters.category !== "all" &&
-      entry.category !== ledgerFilters.category
+      (ledgerFilters.category === "dining-out"
+        ? !isDiningOut(entry) || !isCounted(entry)
+        : entry.category !== ledgerFilters.category)
     ) return false;
     if (ledgerFilters.month && monthKeyOf(entry.date) !== ledgerFilters.month) {
       return false;
@@ -231,7 +235,10 @@ function renderFilterSummary() {
     ]);
   }
   if (ledgerFilters.category !== "all") {
-    labels.push(["category", ledgerFilters.category]);
+    labels.push([
+      "category",
+      document.getElementById("categoryFilter").selectedOptions[0].textContent,
+    ]);
   }
   if (ledgerFilters.month) {
     labels.push(["month", ledgerFilters.month.replace("-", " / ")]);
@@ -267,7 +274,7 @@ function renderFilterSummary() {
   });
 }
 
-function clearLedgerFilter(key) {
+function clearLedgerFilter(key, refresh = true) {
   if (key === "all" || key === "importResult") invoiceImportResult = null;
   if (key === "all" || key === "search") {
     searchQuery = "";
@@ -289,7 +296,7 @@ function clearLedgerFilter(key) {
     ledgerFilters.review = "all";
     document.getElementById("reviewFilter").value = "all";
   }
-  render();
+  if (refresh) render();
 }
 
 function renderWorkbox() {
@@ -597,7 +604,7 @@ function initializeUI() {
     if (event.key === "Tab") {
       const controls = [...cashPanel.querySelectorAll("button, input")].filter((
         el,
-      ) => !el.disabled);
+      ) => !el.disabled && !el.closest("[hidden]"));
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();

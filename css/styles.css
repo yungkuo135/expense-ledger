@@ -8,6 +8,12 @@
   --warn: #b4772a;
   --warn-bg: #f3e2c9;
   --ok: #4c6b4f;
+  --layer-navigation: 40;
+  --layer-account: 50;
+  --layer-transaction-detail: 60;
+  --layer-cash-drawer: 70;
+  --layer-import-preview: 80;
+  --layer-toast: 120;
 }
 * {
   box-sizing: border-box;
@@ -153,7 +159,7 @@ button:disabled {
 }
 .cloud-panel.session-active {
   position: relative;
-  z-index: 80;
+  z-index: var(--layer-account);
   width: max-content;
   margin: 0 0 8px auto;
   border-color: rgba(76, 107, 79, 0.28);
@@ -1305,7 +1311,7 @@ header {
 
 .toast {
   position: fixed;
-  z-index: 120;
+  z-index: var(--layer-toast);
   bottom: calc(78px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%) translateY(14px);
@@ -1845,7 +1851,7 @@ header {
 /* import preview sheet */
 .sheet-backdrop {
   position: fixed;
-  z-index: 80;
+  z-index: var(--layer-import-preview);
   inset: 0;
   display: flex;
   align-items: flex-end;
@@ -2328,7 +2334,7 @@ summary:focus-visible {
 .cash-drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--layer-cash-drawer);
   background: #14291f66;
   display: flex;
   justify-content: flex-end;
@@ -2426,7 +2432,7 @@ summary:focus-visible {
 }
 .transaction-columns, .transaction-row {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) 80px 90px;
+  grid-template-columns: 88px minmax(0, 1fr) 132px 90px;
   gap: 12px;
   align-items: center;
   padding: 16px;
@@ -2558,7 +2564,7 @@ summary:focus-visible {
     left: 0;
     right: 0;
     top: auto;
-    z-index: 60;
+    z-index: var(--layer-transaction-detail);
     max-height: 78dvh;
     border-radius: 20px 20px 0 0;
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
@@ -2705,4 +2711,411 @@ summary:focus-visible {
   color: #21664f;
   font: inherit;
   cursor: pointer;
+}
+
+#cashDrawer .entry-form {
+  background: #fbfcfa;
+  padding: 22px 24px 0;
+  overscroll-behavior: contain;
+}
+#cashEntryPanel .panel-title-row {
+  margin-bottom: 18px;
+}
+#cashEntryPanel .panel-title-row strong {
+  font-size: 22px;
+}
+.cash-templates {
+  margin-bottom: 20px;
+}
+.cash-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.cash-section-heading h2, .cash-field-label {
+  display: block;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+.cash-section-heading button, .cash-template-list button {
+  border: 0;
+  background: transparent;
+  color: var(--stamp);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 4px 8px 12px;
+  cursor: pointer;
+}
+.cash-template-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cash-template-card, .cash-template-create {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  text-align: left;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cash-template-card strong, .cash-template-card small {
+  display: block;
+}
+.cash-template-card strong {
+  font-size: 14px;
+}
+.cash-template-card small {
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+.cash-template-create {
+  border-style: dashed;
+  background: transparent;
+  color: var(--stamp);
+  font-size: 13px;
+}
+.cash-template-tools {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+#cashTemplateForm {
+  display: grid;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+#cashTemplateForm button {
+  justify-self: start;
+  color: var(--stamp);
+}
+.cash-template-amount, .cash-dining-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+#cashEntryPanel input[type="checkbox"] {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--stamp);
+}
+.cash-template-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.cash-template-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cash-template-list button {
+  flex-shrink: 0;
+}
+.cash-entry-fields {
+  display: grid;
+  gap: 16px;
+}
+.cash-payment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: end;
+  gap: 10px;
+}
+#cashEntryPanel .amount-row,
+.cash-date input,
+#cashEntryPanel .note-row input,
+#cashTemplateName {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 0;
+  min-height: 46px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+}
+#cashEntryPanel .amount-row {
+  align-items: center;
+}
+#cashEntryPanel .amount-row input {
+  font-size: 22px;
+}
+#cashEntryPanel .amount-row span {
+  font-size: 15px;
+}
+.cash-date input, #cashEntryPanel .note-row input, #cashTemplateName {
+  font: inherit;
+  font-size: 16px;
+}
+.cash-categories {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.cash-categories .chip-row {
+  margin: 6px 0 0;
+  gap: 6px;
+}
+.cash-categories .chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.cash-dining-option {
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 0 10px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.cash-dining-option:has(:checked) {
+  background: #eaf3ee;
+  border-color: #739d88;
+  color: var(--stamp);
+}
+.cash-dining-option[hidden] {
+  display: none;
+}
+#cashEntryPanel .note-row {
+  margin: 0;
+}
+.cash-field-label span {
+  font-size: 11px;
+  font-weight: 400;
+}
+#cashEntryPanel .amount-row:focus-within,
+#cashEntryPanel .note-row input:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 2px;
+}
+.cash-save-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
+  margin-top: 8px;
+  background: #fbfcfa;
+}
+.dining-out-toggle {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dining-out-toggle[aria-pressed="true"] {
+  background: #eaf3ee;
+  border-color: #739d88;
+  color: var(--stamp);
+  font-weight: 700;
+}
+#statsDiningOutDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 0;
+  border-left: 2px solid #739d88;
+  border-radius: 0 8px 8px 0;
+  background: #edf4ef;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.stats-dining-link {
+  color: var(--stamp);
+  white-space: nowrap;
+}
+@media (max-width: 759px) {
+  #cashDrawer .entry-form {
+    padding: 16px 16px 0;
+  }
+}
+
+.panel-title-row > .sheet-close,
+.detail-heading > .sheet-close,
+.stats-month-nav button {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.panel-title-row > .sheet-close, .detail-heading > .sheet-close {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 14px;
+}
+.stats-month-nav {
+  gap: 8px;
+}
+.stats-month-nav button {
+  font-size: 26px;
+}
+.stats-month-nav button:disabled {
+  color: var(--ink-soft);
+  opacity: 0.45;
+  cursor: default;
+}
+.transaction-aside.detail-open {
+  padding-top: 0;
+  overscroll-behavior: contain;
+}
+.transaction-detail-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 0;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.transaction-detail-toolbar h2 {
+  margin: 0;
+}
+.import-preview {
+  padding-top: 0;
+  overscroll-behavior: contain;
+}
+.import-preview .panel-title-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-items: center;
+  padding: 10px 0;
+  background: #fff9ee;
+}
+.preview-actions button {
+  min-height: 48px;
+}
+@media (max-width: 759px) {
+  body:not(.auth-locked) .app {
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+  .bottom-nav {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .bottom-nav button {
+    min-height: 52px;
+  }
+  .toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  #importPreviewBackdrop {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    padding-top: max(18px, env(safe-area-inset-top));
+  }
+  .import-preview {
+    max-height: min(
+      88dvh,
+      calc(
+        100dvh - 48px - env(safe-area-inset-bottom) - env(safe-area-inset-top)
+      )
+    );
+  }
+  .cash-save-bar {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+}
+
+.transaction-with-dining-toggle {
+  position: relative;
+}
+.transaction-dining-toggle {
+  position: absolute;
+  top: 50%;
+  right: 118px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  min-width: 76px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+.transaction-dining-toggle:active {
+  transform: translateY(-50%);
+}
+.transaction-dining-toggle span {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+}
+.transaction-dining-toggle[aria-pressed="true"] {
+  background: transparent;
+}
+.transaction-dining-toggle[aria-pressed="mixed"] span {
+  border-color: #739d88;
+}
+.transaction-dining-toggle[aria-pressed="true"] span {
+  background: #eaf3ee;
+  border-color: #739d88;
+}
+.transaction-dining-toggle:hover span {
+  border-color: var(--stamp);
+}
+.dining-out-toggle[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: wait;
+}
+@media (min-width: 601px) {
+  .transaction-with-dining-toggle .transaction-category {
+    padding-right: 76px;
+  }
+}
+@media (max-width: 600px) {
+  .transaction-with-dining-toggle .transaction-row {
+    padding-top: 4px;
+  }
+  .transaction-with-dining-toggle .transaction-source {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    padding-right: 76px;
+  }
+  .transaction-dining-toggle, .transaction-dining-toggle:active {
+    top: 4px;
+    right: 16px;
+    transform: none;
+  }
 }

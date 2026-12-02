@@ -38,6 +38,15 @@ function render() {
 function renderTransactionWorkspace() {
   const visible = getFilteredLedgerEntries();
   const blocks = buildDayBlocks(visible);
+  const invoiceItems = new Map();
+  for (const entry of entries) {
+    if (entry.source === "invoice" && entry.invoiceNo) {
+      if (!invoiceItems.has(entry.invoiceNo)) {
+        invoiceItems.set(entry.invoiceNo, []);
+      }
+      invoiceItems.get(entry.invoiceNo).push(entry);
+    }
+  }
   const dayTotals = new Map();
   const monthTotals = new Map();
   visible.forEach((entry) => {
@@ -144,6 +153,10 @@ function renderTransactionWorkspace() {
     );
     const card = first.matchedId &&
       entries.find((e) => e.id === first.matchedId);
+    const tagItems = block.invoiceNo
+      ? invoiceItems.get(block.invoiceNo)
+      : items;
+    const canQuickTag = tagItems.every((entry) => entry.category === "餐飲");
     const metadata = [
       block.invoiceNo ? `${block.invoiceNo} · ${items.length} 個品項` : "",
       card ? `${card.bank || "信用卡"} · 已比對，不重複計入總額` : "",
@@ -154,6 +167,7 @@ function renderTransactionWorkspace() {
         !first.matchedId
         ? "有建議配對"
         : "",
+      !canQuickTag && items.some(isDiningOut) ? "外食" : "",
       items.some((e) => e.edited) ? "✎ 已修改" : "",
     ].filter(Boolean).join(" · ");
     button.innerHTML =
@@ -186,11 +200,31 @@ function renderTransactionWorkspace() {
       selectedTransactionId = key;
       updateTransactionSelection();
       renderTransactionAside(block);
+      document.getElementById("transactionAside").scrollTop = 0;
       document.getElementById("closeTransactionDetail").focus({
         preventScroll: true,
       });
     };
-    dateSection.appendChild(button);
+    if (canQuickTag) {
+      const row = document.createElement("div");
+      row.className = "transaction-with-dining-toggle";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "dining-out-toggle transaction-dining-toggle";
+      toggle.dataset.id = first.id;
+      toggle.dataset.invoiceNo = tagItems.length > 1 ? block.invoiceNo : "";
+      const name = first.vendor || first.note || "餐飲";
+      toggle.setAttribute(
+        "aria-label",
+        tagItems.length > 1 ? `整張發票標記外食：${name}` : `標記外食：${name}`,
+      );
+      toggle.appendChild(document.createElement("span"));
+      bindDiningOutToggle(toggle, tagItems);
+      row.append(button, toggle);
+      dateSection.appendChild(row);
+    } else {
+      dateSection.appendChild(button);
+    }
   });
   if (!blocks.length) {
     list.innerHTML = invoiceImportResult
@@ -238,8 +272,13 @@ function renderTransactionAside(selected) {
     return;
   }
   aside.classList.add("detail-open");
-  aside.innerHTML =
-    '<div class="detail-heading"><h2>交易詳情</h2><button id="closeTransactionDetail" type="button" aria-label="關閉交易詳情">✕</button></div>';
+  aside.innerHTML = `
+    <div class="transaction-detail-toolbar">
+      <div class="detail-heading">
+        <h2>交易詳情</h2>
+        <button id="closeTransactionDetail" class="sheet-close" type="button" aria-label="關閉交易詳情">關閉</button>
+      </div>
+    </div>`;
   const close = () => {
     const trigger = [...ledgerEl.querySelectorAll(".transaction-row")].find((
       row,

@@ -237,6 +237,7 @@ function applyAiClassificationPairs(pairs) {
     const newCat = nameToCategory.get(key);
     if (newCat !== e.category) {
       e.category = newCat;
+      if (newCat !== "餐飲") delete e.diningOut;
       changed++;
     }
     e.categoryReviewed = true;

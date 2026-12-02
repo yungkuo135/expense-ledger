@@ -117,6 +117,43 @@ async function loadLedgerApp() {
       STORAGE_KEYS,
       genericImportRows,
       validateBackupData,
+      computeMonthStats,
+      attachDiningOutDetail(entry) {
+        const button = document.createElement("button");
+        button.dataset = { id: entry.id };
+        const root = {
+          querySelector() { return null; },
+          querySelectorAll(selector) {
+            return selector === ".dining-out-toggle" ? [button] : [];
+          },
+        };
+        attachLedgerHandlers(root);
+        return button.getAttribute("aria-pressed");
+      },
+      async toggleInvoiceDiningOut(invoiceNo, visibleItem) {
+        const button = document.createElement("button");
+        button.dataset = { id: visibleItem.id, invoiceNo };
+        button.classList.contains = () => true;
+        const stats = renderStats;
+        const adapter = ledgerRepository.storage;
+        const queryAll = document.querySelectorAll;
+        ledgerRepository.storage = window.storage;
+        renderStats = () => {};
+        document.querySelectorAll = () => [button];
+        try {
+          bindDiningOutToggle(button, [visibleItem]);
+          button.onclick({ stopPropagation() {} });
+          await diningOutWrites;
+        } finally {
+          renderStats = stats;
+          ledgerRepository.storage = adapter;
+          document.querySelectorAll = queryAll;
+        }
+      },
+      diningOutEntries() {
+        ledgerFilters.category = "dining-out";
+        return getFilteredLedgerEntries();
+      },
       escapeAttribute,
       importOneInvoiceFile,
       importOneCreditCardFile,
@@ -1013,4 +1050,98 @@ Deno.test({
       integrityIssues: integrityIssues.length,
     }));
   },
+});
+
+Deno.test("外食統計與明細使用同一個分帳及去重口徑", async () => {
+  const app = await loadLedgerApp();
+  const base = { date: "2026-12-01", source: "cash", category: "餐飲" };
+  app.setEntries([
+    { ...base, id: "out", amount: 60, originalAmount: 120, diningOut: true },
+    { ...base, id: "legacy", amount: 30 },
+    {
+      ...base,
+      id: "card",
+      source: "creditcard",
+      amount: 120,
+      matchedId: "i1",
+      diningOut: true,
+    },
+    { ...base, id: "other", category: "日用", amount: 20, diningOut: true },
+  ]);
+  const stats = app.computeMonthStats("2026-12");
+  assert(stats.byCategory["餐飲"] === 90, "餐飲應包含一般餐飲和外食");
+  assert(stats.diningOutTotal === 60, "外食應只計入個人支出");
+  assert(
+    app.diningOutEntries().map((e) => e.id).join() === "out",
+    "明細應符合統計",
+  );
+});
+
+Deno.test("常用範本可由儲存與備份讀回，並接受舊備份", async () => {
+  const { LedgerRepository, STORAGE_KEYS, validateBackupData } =
+    await loadLedgerApp();
+  const values = new Map();
+  const repository = new LedgerRepository({
+    get(key) {
+      return values.has(key) ? { value: values.get(key) } : null;
+    },
+    set(key, value) {
+      values.set(key, value);
+    },
+  });
+  const templates = [{
+    id: "lunch",
+    name: "午餐",
+    category: "餐飲",
+    note: "公司午餐",
+    diningOut: true,
+    amount: null,
+  }];
+  assert((await repository.loadCashTemplates()).length === 0, "舊帳本應能載入");
+  await repository.saveCashTemplates(templates);
+  assert(values.has(STORAGE_KEYS.cashTemplates), "範本應獨立儲存");
+  assert((await repository.loadCashTemplates())[0].diningOut, "應保留外食");
+  assert(
+    validateBackupData({ entries: [], cashTemplates: templates }).cashTemplates
+      .length === 1,
+    "應接受新備份",
+  );
+  assert(
+    validateBackupData({ entries: [] }).entries.length === 0,
+    "應接受舊備份",
+  );
+  let rejected = false;
+  try {
+    validateBackupData({
+      entries: [],
+      cashTemplates: [{ ...templates[0], amount: -1 }],
+    });
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, "應拒絕無效金額");
+});
+
+Deno.test("整張發票外食按鈕會處理篩選隱藏的品項，且跳過混合分類", async () => {
+  const app = await loadLedgerApp();
+  const base = { date: "2026-12-01", source: "invoice", category: "餐飲" };
+  const first = { ...base, id: "i1", invoiceNo: "A", diningOut: true };
+  const hidden = { ...base, id: "i2", invoiceNo: "A" };
+  const mixed = { ...base, id: "i3", invoiceNo: "B" };
+  const groceries = { ...base, id: "i4", invoiceNo: "B", category: "日用" };
+  app.setEntries([first, hidden, mixed, groceries]);
+
+  await app.toggleInvoiceDiningOut("A", first);
+  assert(first.diningOut && hidden.diningOut, "部分外食應補齊整張發票");
+  await app.toggleInvoiceDiningOut("A", first);
+  assert(!first.diningOut && !hidden.diningOut, "再次切換應取消整張的外食");
+  await app.toggleInvoiceDiningOut("B", mixed);
+  assert(!mixed.diningOut && !groceries.diningOut, "混合分類不得批次標記");
+});
+
+Deno.test("畫面載入時可綁定餐飲交易的外食按鈕", async () => {
+  const app = await loadLedgerApp();
+  const entry = { id: "detail", category: "餐飲", diningOut: true };
+  app.setEntries([entry]);
+  assert(app.attachDiningOutDetail(entry) === "true", "應載入已儲存的外食狀態");
 });

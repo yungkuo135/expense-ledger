@@ -42,6 +42,7 @@ Deno.test("本機測試伺服器：完整備份轉成分月 storage state", () =
 Deno.test("本機測試伺服器：只接受帳本使用的固定 storage key", () => {
   assert(validateStorageKey("expense-entries-2026-08"), "月份 key 被拒絕");
   assert(validateStorageKey("vendor-aliases"), "別名 key 被拒絕");
+  assert(validateStorageKey("cash-entry-templates-v1"), "常用範本 key 被拒絕");
   assert(
     validateStorageKey("credit-card-import-plan-v1"),
     "信用卡帳單清單 key 被拒絕",

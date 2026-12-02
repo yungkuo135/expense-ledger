@@ -59,7 +59,7 @@ const MAX_REQUEST_BYTES = 10 * 1024 * 1024;
 
 export function validateStorageKey(key) {
   return typeof key === "string" &&
-    /^(expense-entries(?:-\d{4}-\d{2})?|vendor-aliases|import-batches-v1|credit-card-import-plan-v1|ledger-meta|ledger-migration-entries-v1)$/
+    /^(expense-entries(?:-\d{4}-\d{2})?|vendor-aliases|import-batches-v1|credit-card-import-plan-v1|cash-entry-templates-v1|ledger-meta|ledger-migration-entries-v1)$/
       .test(key);
 }
 
@@ -110,6 +110,9 @@ export function storageStateFromBackup(backup, now = new Date()) {
       ? backup.importBatches.slice(0, 20)
       : [],
   );
+  if (Array.isArray(backup.cashTemplates)) {
+    values["cash-entry-templates-v1"] = JSON.stringify(backup.cashTemplates);
+  }
   if (backup.creditCardImportPlan) {
     values["credit-card-import-plan-v1"] = JSON.stringify(
       backup.creditCardImportPlan,
