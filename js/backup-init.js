@@ -178,7 +178,8 @@ function validateBackupData(data) {
   return data;
 }
 
-function exportCSV() {
+async function exportCSV() {
+  if (monthPreview && !await requireHistory()) return;
   if (entries.length === 0) {
     showToast("沒有資料可匯出");
     return;
@@ -226,7 +227,10 @@ function exportCSV() {
   URL.revokeObjectURL(url);
 }
 
-function exportVendorAliases() {
+async function exportVendorAliases() {
+  if (monthPreview) {
+    try { await loadVendorAliases(); } catch { showToast("店家別名載入失敗"); return; }
+  }
   if (vendorAliases.length === 0) {
     showToast("目前還沒有學到任何店家對應");
     return;
@@ -254,7 +258,8 @@ function exportVendorAliases() {
 // like exportCSV.
 // Meant as a downloadable file the user can hold onto themselves, and as
 // the source for importBackup() below to restore from.
-function exportBackup() {
+async function exportBackup() {
+  if (monthPreview && !await requireHistory()) return;
   if (
     entries.length === 0 && vendorAliases.length === 0 &&
     cashTemplates.length === 0
@@ -294,6 +299,7 @@ function exportBackup() {
 // of a ledger that already has newer data won't wipe the newer data, so it
 // doesn't need a "are you sure" gate the way 清空全部 does.
 async function importBackup(file) {
+  if (monthPreview && !await requireHistory()) return;
   if (!file) return;
   if (!dataLoaded) {
     showToast("資料載入中,請稍等一下再試");
@@ -406,6 +412,7 @@ let clearArmTimeout = null;
 const clearBtnEl = document.getElementById("clearBtn");
 
 async function clearAll() {
+  if (monthPreview && !await requireHistory()) return;
   if (!dataLoaded) {
     showToast("資料載入中,請稍等一下再試");
     return;
@@ -459,6 +466,81 @@ document.getElementById("backupFile").addEventListener("change", (e) => {
   e.target.value = "";
 });
 document.getElementById("clearBtn").addEventListener("click", clearAll);
+let historyRequest;
+let monthRequest = 0;
+
+async function readMonth(month) {
+  const row = await storageAdapter.get(ledgerRepository.entriesKeyForMonth(month));
+  const items = row ? JSON.parse(row.value) : [];
+  if (!Array.isArray(items)) throw new Error("月份資料格式錯誤");
+  items.forEach(ensureOriginalFields);
+  return items;
+}
+
+async function selectHomeMonth(month) {
+  const input = document.getElementById("monthFilter");
+  const request = ++monthRequest;
+  month ||= toKey(new Date()).slice(0, 7);
+  try {
+    if (historyRequest && !await historyRequest) throw new Error("帳本載入失敗");
+    if (request !== monthRequest) return;
+    if (monthPreview && month !== ledgerFilters.month) {
+      const items = await readMonth(month);
+      if (request !== monthRequest) return;
+      entries = items;
+    }
+    ledgerFilters.month = input.value = month;
+    selectedTransactionId = null;
+    invoiceImportResult = null;
+    expandedMonths = new Set([month]);
+    render();
+  } catch (error) {
+    if (request !== monthRequest) return;
+    input.value = ledgerFilters.month;
+    console.error(error);
+    showToast("月份載入失敗，請重新選擇");
+  }
+}
+
+async function loadCompleteLedger() {
+  await loadEntries();
+  const needsOriginalMigration = entries.some((e) =>
+    !Object.prototype.hasOwnProperty.call(e, "originalAmount") ||
+    !Object.prototype.hasOwnProperty.call(e, "originalVendor") ||
+    !Object.prototype.hasOwnProperty.call(e, "originalNote") ||
+    !Object.prototype.hasOwnProperty.call(e, "originalBank")
+  );
+  entries.forEach(ensureOriginalFields);
+  if (needsOriginalMigration) await saveEntries();
+  await loadVendorAliases();
+  await loadImportBatches();
+  await loadCreditCardImportPlan();
+  cashTemplates = await ledgerRepository.loadCashTemplates();
+  renderCashTemplates();
+  dataLoaded = true;
+  monthPreview = false;
+
+  render();
+}
+
+async function requireHistory() {
+  if (!monthPreview) return dataLoaded;
+  if (!historyRequest) {
+    ++monthRequest;
+    document.getElementById("monthFilter").value = ledgerFilters.month;
+    historyRequest = loadCompleteLedger().then(() => true).catch((error) => {
+      console.error(error);
+      showToast("歷史資料載入失敗，請重試");
+      return false;
+    }).finally(() => {
+      historyRequest = null;
+
+    });
+  }
+  return await historyRequest;
+}
+
+
 (async function init() {
   renderChips();
   initializeUI();
@@ -473,20 +555,15 @@ document.getElementById("clearBtn").addEventListener("click", clearAll);
     document.body.classList.remove("auth-locked");
   }
   try {
-    await loadEntries();
-    const needsOriginalMigration = entries.some((e) =>
-      !Object.prototype.hasOwnProperty.call(e, "originalAmount") ||
-      !Object.prototype.hasOwnProperty.call(e, "originalVendor") ||
-      !Object.prototype.hasOwnProperty.call(e, "originalNote") ||
-      !Object.prototype.hasOwnProperty.call(e, "originalBank")
-    );
-    entries.forEach(ensureOriginalFields);
-    if (needsOriginalMigration) await saveEntries();
-    await loadVendorAliases();
-    await loadImportBatches();
-    await loadCreditCardImportPlan();
-    cashTemplates = await ledgerRepository.loadCashTemplates();
-    renderCashTemplates();
+    const month = toKey(new Date()).slice(0, 7);
+    ledgerFilters.month = document.getElementById("monthFilter").value = month;
+    if (storageMode === "file" || await storageAdapter.get(STORAGE_KEYS.legacyEntries)) {
+      await loadCompleteLedger();
+    } else {
+      entries = await readMonth(month);
+      monthPreview = true;
+      renderTransactionWorkspace();
+    }
   } catch (error) {
     document.body.classList.remove("data-loading");
     modeBanner.style.display = "block";
@@ -497,7 +574,5 @@ document.getElementById("clearBtn").addEventListener("click", clearAll);
     console.error(error);
     return;
   }
-  dataLoaded = true;
-  render();
   document.body.classList.remove("data-loading");
 })();

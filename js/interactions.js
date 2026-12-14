@@ -77,7 +77,7 @@ function bindDiningOutToggle(button, items) {
         relatedControls().forEach((control) =>
           updateDiningOutControl(control, diningOutControlItems.get(control))
         );
-        renderStats();
+        if (!monthPreview) renderStats();
         return;
       }
       const restoreFocus = document.activeElement === button;
@@ -469,7 +469,8 @@ function attachLedgerHandlers(rootEl) {
 }
 
 async function addEntry() {
-  if (!dataLoaded) {
+  if (saveBtn.disabled) return;
+  if (!dataLoaded && !monthPreview) {
     showToast("資料載入中,請稍等一下再試");
     return;
   }
@@ -512,9 +513,21 @@ async function addEntry() {
     categoryManual: true,
     categoryReviewed: true,
   };
-  entries.push(newEntry);
+  const month = monthKeyOf(newEntry.date);
   try {
-    await saveEntries([monthKeyOf(toKey(entryDate))]);
+    if (monthPreview) {
+      const items = await readMonth(month);
+      items.push(newEntry);
+      await ledgerRepository.saveEntries(items, new Set(), [month]);
+      if (monthPreview && ledgerFilters.month === month) entries = items;
+      if (!monthPreview && !entries.some((item) => item.id === newEntry.id)) {
+        entries.push(newEntry);
+        knownMonthKeys.add(month);
+      }
+    } else {
+      entries.push(newEntry);
+      await saveEntries([month]);
+    }
     amountInput.value = "";
     noteInput.value = "";
     cashDiningOut.checked = false;
@@ -526,6 +539,8 @@ async function addEntry() {
         (pickedKey === todayKey ? "" : `(${dateLabel(pickedKey)})`),
     );
   } catch (error) {
+    console.error(error);
+    if (monthPreview) showToast("記帳失敗，請確認連線後再試");
     entries = entries.filter((entry) => entry.id !== newEntry.id);
     render();
   } finally {
@@ -635,7 +650,7 @@ const cashTemplateForm = document.getElementById("cashTemplateForm");
 cashTemplateForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = cashTemplateForm.querySelector('button[type="submit"]');
-  if (!dataLoaded || submit.disabled) return;
+  if ((!dataLoaded && !monthPreview) || submit.disabled) return;
   const nameInput = document.getElementById("cashTemplateName");
   const name = nameInput.value.trim();
   if (!name) {

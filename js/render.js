@@ -648,7 +648,7 @@ function renderImportHistory() {
     const label = `${when.getMonth() + 1}/${when.getDate()} ${
       batch.type === "invoice" ? "發票" : "信用卡"
     }`;
-    const remaining = (batch.addedIds || []).filter((id) =>
+    const remaining = monthPreview ? batch.addedIds?.length || 0 : (batch.addedIds || []).filter((id) =>
       entries.some((e) => e.id === id)
     ).length;
     row.innerHTML =
@@ -664,17 +664,21 @@ function renderImportHistory() {
         batch.undone || remaining === 0 ? "disabled" : ""
       }>復原</button>`;
     const btn = row.querySelector(".undo-batch-btn");
-    if (!btn.disabled) btn.onclick = () => undoImportBatch(batch.id);
+    if (!btn.disabled) btn.onclick = async () => {
+      if (await requireHistory()) await undoImportBatch(batch.id);
+    };
     if (batch.type === "invoice" && !batch.undone) {
       const view = document.createElement("button");
       view.type = "button";
       view.textContent = "查看新增消費";
-      view.onclick = () =>
+      view.onclick = async () => {
+        if (!await requireHistory()) return;
         showInvoiceImportResult({
           batch,
           addedIds: batch.addedIds || [],
           summary: batch.summary || "",
         });
+      };
       row.appendChild(view);
     }
     list.appendChild(row);

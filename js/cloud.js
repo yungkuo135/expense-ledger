@@ -33,6 +33,7 @@ const expenseLedgerSupabase = createExpenseLedgerSupabaseClient();
 class SupabaseStorageAdapter {
   constructor(client) {
     this.client = client;
+    this.monthBases = new Map();
   }
 
   async authenticatedUser() {
@@ -48,11 +49,100 @@ class SupabaseStorageAdapter {
       .select("value").eq("user_id", user.id).eq("storage_key", key)
       .maybeSingle();
     if (error) throw error;
+    if (this.isMonth(key)) {
+      this.monthBases.set(user.id + key, data?.value ?? "[]");
+    }
     return data ? { value: data.value } : null;
+  }
+
+  async getMonths(keys) {
+    const user = await this.authenticatedUser();
+    const rows = new Map();
+    for (let i = 0; i < keys.length; i += 24) {
+      const { data, error } = await this.client.from("ledger_storage")
+        .select("storage_key,value").eq("user_id", user.id)
+        .in("storage_key", keys.slice(i, i + 24));
+      if (error) throw error;
+      for (const row of data) {
+        rows.set(row.storage_key, row);
+        this.monthBases.set(user.id + row.storage_key, row.value);
+      }
+    }
+    return rows;
+  }
+
+  isMonth(key) {
+    return /^expense-entries-\d{4}-\d{2}$/.test(key);
+  }
+
+  async writeMonth(userId, key, desired, remove = false) {
+    const base = this.monthBases.get(userId + key) ?? "[]";
+    const index = (value) => {
+      const items = JSON.parse(value);
+      const rows = new Map(items.map((item) => [item.id, item]));
+      if (rows.size !== items.length || items.some((item) => !item.id)) {
+        throw new Error("月份資料有重複或缺少 ID，已停止寫入");
+      }
+      return rows;
+    };
+    const before = index(base), after = index(desired);
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
+      (id) => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)),
+    );
+    if (!changed.length && !remove) return { ok: true };
+    const table = () => this.client.from("ledger_storage");
+    const own = (query) => query.eq("user_id", userId).eq("storage_key", key);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data, error } = await own(table().select("value,updated_at"))
+        .maybeSingle();
+      if (error) throw error;
+      const remote = index(data?.value ?? "[]");
+      for (const id of changed) {
+        const current = JSON.stringify(remote.get(id));
+        if (
+          current !== JSON.stringify(before.get(id)) &&
+          current !== JSON.stringify(after.get(id))
+        ) {
+          throw new Error("同一筆交易已在其他裝置變更，請重新載入");
+        }
+        if (after.has(id)) remote.set(id, after.get(id));
+        else remote.delete(id);
+      }
+      const value = JSON.stringify([...remote.values()]);
+      if (value !== (data?.value ?? "[]") || (remove && data && !remote.size)) {
+        const updated_at = new Date(
+          Math.max(
+            Date.now(),
+            Date.parse(data?.updated_at || "1970-01-01") + 1,
+          ),
+        ).toISOString();
+        const result = data
+          ? await own(
+            remove && !remote.size
+              ? table().delete()
+              : table().update({ value, updated_at }),
+          )
+            .eq("updated_at", data.updated_at).select("storage_key")
+          : await table().insert({
+            user_id: userId,
+            storage_key: key,
+            value,
+            updated_at,
+          }).select("storage_key");
+        if (!data && result.error?.code === "23505") continue;
+        if (result.error) throw result.error;
+        if (!result.data.length) continue;
+      }
+      // Keep the base aligned with this client's in-memory view.
+      this.monthBases.set(userId + key, desired);
+      return { ok: true };
+    }
+    throw new Error("月份正在其他裝置更新，請重新載入");
   }
 
   async set(key, value) {
     const user = await this.authenticatedUser();
+    if (this.isMonth(key)) return this.writeMonth(user.id, key, value);
     const { error } = await this.client.from("ledger_storage").upsert({
       user_id: user.id,
       storage_key: key,
@@ -65,6 +155,7 @@ class SupabaseStorageAdapter {
 
   async delete(key) {
     const user = await this.authenticatedUser();
+    if (this.isMonth(key)) return this.writeMonth(user.id, key, "[]", true);
     const { error } = await this.client.from("ledger_storage").delete()
       .eq("user_id", user.id).eq("storage_key", key);
     if (error) throw error;

@@ -380,7 +380,15 @@ async function importIntoLedger(page, paths) {
   const preview = page.locator("#importPreviewBackdrop");
   await preview.waitFor({ state: "visible", timeout: 30_000 });
   const content = page.locator("#importPreviewContent");
-  await content.waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const preview = document.querySelector("#importPreviewBackdrop");
+    return preview.dataset.phase === "error" ||
+      (!preview.hidden && !document.querySelector("#confirmImportBtn").disabled &&
+        !document.querySelector("#importPreviewContent").hidden);
+  }, null, { timeout: 180_000 });
+  if (await preview.getAttribute("data-phase") === "error") {
+    throw new Error("帳本或發票預覽載入失敗");
+  }
   if ((await content.innerText()).includes("無法辨識")) {
     throw new Error("Expense Ledger 無法辨識下載的 CSV，已停止自動匯入");
   }

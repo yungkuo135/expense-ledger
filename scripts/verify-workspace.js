@@ -86,6 +86,7 @@ try {
   ) {
     for (const key of Object.keys(values)) delete values[key];
     values["expense-entries-2026-09"] = JSON.stringify(entries);
+    await page.clock.setFixedTime(new Date(2026, 8, 23, 12));
     await page.setViewportSize({ width, height });
     await page.goto("http://127.0.0.1:18765/?storage=file", {
       waitUntil: "domcontentloaded",
@@ -156,7 +157,7 @@ try {
       await page.locator(".transaction-row").count() === 0,
       "month filtering",
     );
-    await page.locator('[data-clear-filter="all"]').click();
+    await page.locator("#monthFilter").fill("2026-09");
     await page.locator(".transaction-row").first().click();
     check(
       await page.locator("#closeTransactionDetail").isVisible(),

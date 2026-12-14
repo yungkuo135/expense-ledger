@@ -17,6 +17,7 @@ function isDiningOut(entry) {
 // safe since they don't exist until the first render() at the end of
 // init(), which only happens after loading completes.
 let dataLoaded = false;
+let monthPreview = false;
 // vendor pairs the user has manually confirmed as "same real-world store"
 // via the merge button — e.g. cc shows "億客來生鮮超市" but the invoice is
 // issued under "育旌股份有限公司". Learned once, remembered for every

@@ -66,6 +66,7 @@ function renderDashboard() {
   });
 }
 let importPreviewState = null;
+let previewRequest = 0;
 let invoiceImportResult = null;
 
 function showInvoiceImportResult(result) {
@@ -122,7 +123,18 @@ function workboxCount() {
   return actionableWorkboxEntries().length;
 }
 
-function setActiveView(view) {
+async function setActiveView(view) {
+  if (monthPreview && view === "imports") {
+    try {
+      await Promise.all([loadImportBatches(), loadCreditCardImportPlan()]);
+      renderImportHistory();
+      renderCreditCardImportChecklist();
+    } catch (error) {
+      console.error(error);
+      showToast("匯入清單載入失敗，請重試");
+      return;
+    }
+  } else if (monthPreview && view !== "home" && !await requireHistory()) return;
   const allowed = new Set(["home", "imports", "inbox", "stats"]);
   activeView = allowed.has(view) ? view : "home";
   document.getElementById("appTitle").textContent = activeView === "home"
@@ -143,13 +155,22 @@ function setActiveView(view) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function openCashEntry() {
+async function openCashEntry() {
   document.getElementById("cashDrawer").hidden = false;
   document.body.classList.add("cash-drawer-open");
   document.querySelector(".app").inert = true;
   const panel = document.getElementById("cashEntryPanel");
   panel.hidden = false;
   document.getElementById("closeCashEntryBtn").focus({ preventScroll: true });
+  if (monthPreview) {
+    try {
+      cashTemplates = await ledgerRepository.loadCashTemplates();
+      renderCashTemplates();
+    } catch (error) {
+      console.error(error);
+      showToast("常用範本載入失敗，仍可手動記帳");
+    }
+  }
 }
 
 function closeCashEntry() {
@@ -208,7 +229,7 @@ function getFilteredLedgerEntries() {
         ? !isDiningOut(entry) || !isCounted(entry)
         : entry.category !== ledgerFilters.category)
     ) return false;
-    if (ledgerFilters.month && monthKeyOf(entry.date) !== ledgerFilters.month) {
+    if (!resultIds && ledgerFilters.month && monthKeyOf(entry.date) !== ledgerFilters.month) {
       return false;
     }
     return reviewFilterMatches(entry, ledgerFilters.review);
@@ -240,9 +261,7 @@ function renderFilterSummary() {
       document.getElementById("categoryFilter").selectedOptions[0].textContent,
     ]);
   }
-  if (ledgerFilters.month) {
-    labels.push(["month", ledgerFilters.month.replace("-", " / ")]);
-  }
+
   if (ledgerFilters.review !== "all") {
     labels.push([
       "review",
@@ -288,10 +307,7 @@ function clearLedgerFilter(key, refresh = true) {
     ledgerFilters.category = "all";
     document.getElementById("categoryFilter").value = "all";
   }
-  if (key === "all" || key === "month") {
-    ledgerFilters.month = "";
-    document.getElementById("monthFilter").value = "";
-  }
+
   if (key === "all" || key === "review") {
     ledgerFilters.review = "all";
     document.getElementById("reviewFilter").value = "all";
@@ -377,6 +393,7 @@ function renderAppChrome() {
 }
 
 function closeImportPreview() {
+  ++previewRequest;
   document.getElementById("importPreviewBackdrop").hidden = true;
   importPreviewState = null;
 }
@@ -474,15 +491,14 @@ function inferStatementMonth(files, fallback = creditCardPlanMonthKey()) {
 async function openImportPreview(type, files) {
   const selected = Array.from(files || []);
   if (!selected.length) return;
-  if (!dataLoaded) {
-    showToast("資料載入中，請稍等一下再試");
-    return;
-  }
   const backdrop = document.getElementById("importPreviewBackdrop");
   const loading = document.getElementById("importPreviewLoading");
   const content = document.getElementById("importPreviewContent");
   const confirm = document.getElementById("confirmImportBtn");
-  loading.textContent = "正在解析檔案，尚未寫入資料…";
+  const request = ++previewRequest;
+  backdrop.dataset.phase = "loading";
+  importPreviewState = null;
+  loading.textContent = "正在載入帳本…";
   backdrop.hidden = false;
   loading.hidden = false;
   content.hidden = true;
@@ -491,7 +507,11 @@ async function openImportPreview(type, files) {
     ? document.getElementById("ccBankInput").value.trim()
     : "";
   try {
+    if (!await requireHistory()) throw new Error("帳本載入失敗");
+    if (request !== previewRequest) return;
+    loading.textContent = "正在解析檔案…";
     const summary = await prepareImportPreview(type, selected, bankLabel);
+    if (request !== previewRequest) return;
     const statementMonth = type === "creditcard"
       ? inferStatementMonth(
         selected,
@@ -509,9 +529,12 @@ async function openImportPreview(type, files) {
     };
     loading.hidden = true;
     renderImportPreview(summary);
+    backdrop.dataset.phase = "ready";
     confirm.disabled = false;
   } catch (error) {
-    loading.textContent = "檔案解析失敗，尚未寫入任何資料。";
+    if (request !== previewRequest) return;
+    backdrop.dataset.phase = "error";
+    loading.textContent = "帳本或檔案載入失敗，尚未寫入任何資料。";
     console.error(error);
     showToast("無法產生匯入預覽");
   }
@@ -678,7 +701,7 @@ function initializeUI() {
     });
   bindFilter("sourceFilter", "source");
   bindFilter("categoryFilter", "category");
-  bindFilter("monthFilter", "month");
+  document.getElementById("monthFilter").addEventListener("change", (event) => selectHomeMonth(event.target.value));
   bindFilter("reviewFilter", "review");
   setActiveView("home");
 }

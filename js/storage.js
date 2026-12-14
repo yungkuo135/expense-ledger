@@ -107,8 +107,11 @@ class LedgerRepository {
     let knownMonthKeys = new Set();
     const listRes = await this.storage.list(STORAGE_KEYS.entriesPrefix);
     const keys = listRes ? listRes.keys : [];
+    const months = keys.length && this.storage.getMonths
+      ? await this.storage.getMonths(keys)
+      : null;
     for (const key of keys) {
-      const res = await this.storage.get(key);
+      const res = months ? months.get(key) : await this.storage.get(key);
       if (!res) continue;
       const monthEntries = JSON.parse(res.value);
       if (!Array.isArray(monthEntries)) {

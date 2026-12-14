@@ -26,6 +26,11 @@ function transactionSummary(block) {
 }
 
 function render() {
+  if (monthPreview) {
+    renderFilterSummary();
+    renderTransactionWorkspace();
+    return;
+  }
   renderDashboard();
   renderStats();
   renderQualityCard();
@@ -196,7 +201,7 @@ function renderTransactionWorkspace() {
           ? `<small class="original-amount">原 ${fmt(originalSubtotal)}</small>`
           : ""
       }</span>`;
-    button.onclick = () => {
+    button.onclick = async () => {
       selectedTransactionId = key;
       updateTransactionSelection();
       renderTransactionAside(block);
@@ -231,7 +236,8 @@ function renderTransactionWorkspace() {
       ? '<p class="empty-state">此次沒有新增發票，或項目已刪除／復原／被篩選排除</p>'
       : '<p class="empty-state">沒有符合的紀錄</p>';
   }
-  renderTransactionAside(selected);
+  if (monthPreview && !selected) document.getElementById("transactionAside").hidden = true;
+  else renderTransactionAside(selected);
 }
 
 function updateTransactionSelection() {
@@ -245,6 +251,8 @@ function updateTransactionSelection() {
 
 function renderTransactionAside(selected) {
   const aside = document.getElementById("transactionAside");
+  aside.hidden = monthPreview && !selected;
+  if (aside.hidden) return;
   aside.onkeydown = null;
   aside.classList.toggle("detail-open", !!selected);
   if (!selected) {
@@ -279,6 +287,7 @@ function renderTransactionAside(selected) {
         <button id="closeTransactionDetail" class="sheet-close" type="button" aria-label="關閉交易詳情">關閉</button>
       </div>
     </div>`;
+  const listScrollY = window.scrollY;
   const close = () => {
     const trigger = [...ledgerEl.querySelectorAll(".transaction-row")].find((
       row,
@@ -287,6 +296,7 @@ function renderTransactionAside(selected) {
     updateTransactionSelection();
     renderTransactionAside(null);
     trigger?.focus({ preventScroll: true });
+    window.scrollTo({ top: listScrollY, behavior: "instant" });
   };
   document.getElementById("closeTransactionDetail").onclick = close;
   aside.onkeydown = (event) => {
@@ -322,5 +332,18 @@ function renderTransactionAside(selected) {
     linked.appendChild(renderItemRow(card));
     aside.appendChild(linked);
   }
-  attachLedgerHandlers(aside);
+  if (monthPreview) {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "編輯或查看配對";
+    const id = selectedTransactionId;
+    edit.onclick = async () => {
+      if (await requireHistory()) {
+        ledgerEl.querySelector(`[data-transaction-id="${CSS.escape(id)}"]`)?.click();
+      }
+    };
+    // The same detail rows become editable once their related records are loaded.
+    aside.querySelectorAll("button:not(#closeTransactionDetail)").forEach(control => control.hidden = true);
+    aside.appendChild(edit);
+  } else attachLedgerHandlers(aside);
 }
